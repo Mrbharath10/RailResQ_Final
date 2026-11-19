@@ -104,3 +104,15 @@ def update_resource(
 
     db.commit()
     return {"success": True, "message": "Resource updated"}
+
+
+@router.post("/multi-emergency-allocation", summary="Dynamic Rescue Resource Allocation for Concurrent Emergencies")
+def multi_emergency_allocation(db: Session = Depends(get_db)):
+    """
+    Feature 5: Dynamic Rescue Resource Allocation.
+    Jointly optimizes available medical teams, ambulances, stretchers, and hospitals
+    when two emergencies happen concurrently on the railway line.
+    """
+    from app.workflows.orchestrator import orchestrator
+    result = orchestrator.resource_agent.allocate_simultaneous_emergencies(db=db, simulated=True)
+    return result

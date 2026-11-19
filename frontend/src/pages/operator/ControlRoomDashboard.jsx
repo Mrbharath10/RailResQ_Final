@@ -18,7 +18,12 @@ import {
   Flame,
   Activity,
   Layers,
-  Train
+  Train,
+  BellRing,
+  Timer,
+  Volume2,
+  Radio,
+  ArrowRight
 } from 'lucide-react'
 import api from '../../services/api'
 
@@ -27,6 +32,12 @@ export default function ControlRoomDashboard() {
   const [incidents, setIncidents] = useState([])
   const [resources, setResources] = useState([])
   const [loading, setLoading] = useState(true)
+
+  // Feature 4: Automatic Emergency Escalation State
+  const [escalationData, setEscalationData] = useState(null)
+  const [escalationLoading, setEscalationLoading] = useState(false)
+  const [escalationTimer, setEscalationTimer] = useState(180)
+  const [timerActive, setTimerActive] = useState(false)
 
   // Filters
   const [filterPriority, setFilterPriority] = useState('')
@@ -162,6 +173,46 @@ export default function ControlRoomDashboard() {
     }
   }
 
+  // Feature 4: Automatic Station Escalation Trigger
+  const triggerStationEscalationSimulation = async () => {
+    setEscalationLoading(true)
+    try {
+      const res = await api.post('/assignments/simulate-station-timeout?station_b_code=TBM&station_c_code=MS')
+      setEscalationData(res.data)
+      setEscalationTimer(0)
+      setTimerActive(false)
+      setActionNotice('🚨 Feature 4 Triggered: Station B timed out! Central Control alerted & Handover rerouted to Station C.')
+      fetchData()
+    } catch (err) {
+      console.error('Error triggering station escalation:', err)
+    } finally {
+      setEscalationLoading(false)
+    }
+  }
+
+  const startAckCountdown = () => {
+    setEscalationTimer(15) // Demo fast-forward 15s representing 180s SLA window
+    setTimerActive(true)
+    setEscalationData(null)
+  }
+
+  useEffect(() => {
+    let interval = null
+    if (timerActive && escalationTimer > 0) {
+      interval = setInterval(() => {
+        setEscalationTimer(prev => {
+          if (prev <= 1) {
+            clearInterval(interval)
+            triggerStationEscalationSimulation()
+            return 0
+          }
+          return prev - 1
+        })
+      }, 1000)
+    }
+    return () => clearInterval(interval)
+  }, [timerActive, escalationTimer])
+
   return (
     <div className="space-y-6">
       {/* Header Bar */}
@@ -245,6 +296,123 @@ export default function ControlRoomDashboard() {
           </span>
           <span className="text-2xl font-black text-emerald-400">{kpis?.summary?.available_resources ?? 0}</span>
         </div>
+      </div>
+
+      {/* FEATURE 4: Automatic Emergency Escalation Showcase */}
+      <div className={`p-5 rounded-2xl border transition-all duration-300 shadow-xl ${
+        escalationData 
+          ? 'bg-rose-950/40 border-rose-500/80 shadow-rose-950/40' 
+          : 'bg-slate-900 border-amber-500/30 shadow-slate-950'
+      }`}>
+        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+          <div>
+            <div className="inline-flex items-center space-x-2 px-2.5 py-1 bg-amber-950/80 border border-amber-600/50 rounded-full text-[11px] font-bold text-amber-300 mb-2">
+              <BellRing className="w-3.5 h-3.5 text-amber-400" />
+              <span>CORE FEATURE 4 &bull; AUTOMATIC EMERGENCY ESCALATION & SLA FAILOVER</span>
+            </div>
+            <h2 className="text-lg font-black text-white flex items-center space-x-2">
+              <span>Station Unresponsiveness Failover Protocol</span>
+            </h2>
+            <p className="text-xs text-slate-300 max-w-2xl mt-1 leading-relaxed">
+              When an emergency alert is dispatched to Station B (Tambaram), a strict 180s SLA countdown begins. If Station B fails to acknowledge, the system automatically triggers high-priority alerts to Central Control and designates Station C (Chennai Egmore) as the immediate failover handover point.
+            </p>
+          </div>
+
+          <div className="flex items-center space-x-2 shrink-0">
+            <button
+              onClick={startAckCountdown}
+              disabled={timerActive || escalationLoading}
+              className="px-3.5 py-2 bg-amber-600/20 hover:bg-amber-600/40 text-amber-200 border border-amber-500/40 rounded-xl text-xs font-bold transition flex items-center space-x-1.5"
+            >
+              <Timer className="w-3.5 h-3.5 text-amber-400" />
+              <span>{timerActive ? `SLA Window: ${escalationTimer}s` : 'Start 180s Countdown'}</span>
+            </button>
+            <button
+              onClick={triggerStationEscalationSimulation}
+              disabled={escalationLoading}
+              className="px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-black transition flex items-center space-x-1.5 shadow-lg shadow-rose-600/30"
+            >
+              <ShieldAlert className="w-4 h-4" />
+              <span>Simulate Station B Timeout</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Live SLA Countdown or Escalation Alert Banner */}
+        {timerActive && (
+          <div className="mt-4 p-4 bg-amber-950/60 border border-amber-600/60 rounded-xl flex items-center justify-between">
+            <div className="flex items-center space-x-3">
+              <div className="w-10 h-10 rounded-full bg-amber-500/20 border-2 border-amber-500 flex items-center justify-center font-mono font-black text-amber-300 text-sm animate-pulse">
+                {escalationTimer}s
+              </div>
+              <div>
+                <div className="text-xs font-bold text-white">Station B (TBM) Acknowledgment SLA Active</div>
+                <div className="text-[11px] text-amber-200/80">If unacknowledged when timer reaches 0s, Central DRM Control alarm triggers with auto-failover.</div>
+              </div>
+            </div>
+            <div className="text-xs text-amber-400 font-bold uppercase tracking-wider">
+              Monitoring...
+            </div>
+          </div>
+        )}
+
+        {escalationData && (
+          <div className="mt-4 space-y-4">
+            {/* Siren Alert Header */}
+            <div className="p-4 bg-gradient-to-r from-rose-900/80 via-red-900/60 to-rose-950 border border-rose-500 rounded-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-3 shadow-lg">
+              <div className="flex items-center space-x-3">
+                <div className="w-10 h-10 rounded-xl bg-rose-600 flex items-center justify-center shadow-md shadow-rose-600/50 animate-bounce">
+                  <Volume2 className="w-5 h-5 text-white" />
+                </div>
+                <div>
+                  <div className="flex items-center space-x-2">
+                    <span className="text-xs font-black tracking-wider text-rose-300 uppercase bg-black/40 px-2 py-0.5 rounded">
+                      ALARM LEVEL: {escalationData.escalation_level}
+                    </span>
+                    <span className="text-[11px] text-rose-200 font-mono">Breach at {new Date(escalationData.timestamp).toLocaleTimeString()}</span>
+                  </div>
+                  <div className="text-xs font-bold text-white mt-0.5">
+                    {escalationData.message}
+                  </div>
+                </div>
+              </div>
+              <span className="text-xs font-bold text-rose-200 bg-black/40 px-3 py-1.5 rounded-lg border border-rose-500/40">
+                180s Timeout Breach
+              </span>
+            </div>
+
+            {/* Rerouted Handover Details */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="bg-slate-950 p-4 rounded-xl border border-rose-900/50 space-y-2">
+                <div className="text-[11px] font-bold uppercase text-rose-400">Failing Target Station:</div>
+                <div className="text-sm font-bold text-white">Station B (Tambaram - TBM)</div>
+                <p className="text-xs text-slate-400">
+                  Dispatcher notification dispatched at T-180s. Zero operator acknowledgment received within permissible golden-hour boundary. Action: <span className="text-rose-400 font-semibold">Bypassed</span>.
+                </p>
+              </div>
+
+              <div className="bg-slate-950 p-4 rounded-xl border border-emerald-500/50 space-y-2">
+                <div className="text-[11px] font-bold uppercase text-emerald-400 flex items-center space-x-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Automatic Failover Station Designated:</span>
+                </div>
+                <div className="text-sm font-bold text-white">
+                  {escalationData.next_recommended_station?.station_name}
+                </div>
+                <div className="space-y-1 text-xs text-slate-300">
+                  <div>Medical Squad: <strong className="text-emerald-300">{escalationData.next_recommended_station?.medical_team_status}</strong></div>
+                  <div>Ambulance: <strong className="text-emerald-300">{escalationData.next_recommended_station?.ambulance_status}</strong></div>
+                  <div>Train Arrival ETA: <strong className="text-amber-300">{escalationData.next_recommended_station?.eta_minutes} mins</strong></div>
+                </div>
+              </div>
+            </div>
+
+            <div className="text-[11px] text-slate-400 flex items-center justify-between bg-slate-950/80 p-3 rounded-lg border border-slate-800">
+              <span><strong>Uniqueness:</strong> An emergency cannot silently remain unattended in the software workflow; automated failover prevents human bottleneck.</span>
+              <span className="text-emerald-400 font-mono font-bold">Audit Trail Recorded</span>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Filter and Search Bar */}

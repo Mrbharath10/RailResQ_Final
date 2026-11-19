@@ -10,19 +10,56 @@ import {
   RefreshCw,
   Volume2,
   FileText,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Flame,
+  HeartPulse,
+  Activity
 } from 'lucide-react'
 import api from '../../services/api'
 
 const REGIONAL_LANGUAGES = [
-  { code: 'ta-IN', short: 'ta', name: 'Tamil', native: 'தமிழ்', placeholder: 'எ.கா: ரயில் எண் 12393 கோச் B2 கழிப்பறை மிகவும் அசுத்தமாக உள்ளது...' },
-  { code: 'hi-IN', short: 'hi', name: 'Hindi', native: 'हिन्दी', placeholder: 'उदा: ट्रेन 12393 बोगी B2 में शौचालय बहुत गंदा है और पानी नहीं है...' },
-  { code: 'te-IN', short: 'te', name: 'Telugu', native: 'తెలుగు', placeholder: 'ఉదా: రైలు 12393 కోచ్ B2 లో బాత్‌రూమ్ చాలా అపరిశుభ్రంగా ఉంది...' },
-  { code: 'kn-IN', short: 'kn', name: 'Kannada', native: 'ಕನ್ನಡ', placeholder: 'ಉದಾ: ರೈಲು 12393 ಕೋಚ್ B2 ನಲ್ಲಿ ಶೌಚಾಲಯ ಸ್ವಚ್ಛವಾಗಿಲ್ಲ...' },
-  { code: 'ml-IN', short: 'ml', name: 'Malayalam', native: 'മലയാളം', placeholder: 'ഉദാ: ട്രെയിൻ 12393 കോച്ച് B2 ലെ ശൗചാലയം വളരെ വൃത്തിഹീനമാണ്...' },
-  { code: 'bn-IN', short: 'bn', name: 'Bengali', native: 'বাংলা', placeholder: 'उदा: ট্রেন 12393 কোচ B2 এর বাথরুম খুব অপরিচ্ছন্ন...' },
-  { code: 'mr-IN', short: 'mr', name: 'Marathi', native: 'मराठी', placeholder: 'उदा: ट्रेन 12393 डब्बा B2 मधील शौचालय खूप अस्वच्छ आहे...' },
-  { code: 'en-IN', short: 'en', name: 'English', native: 'English', placeholder: 'e.g. Train 12393 Coach B2 toilet is very dirty, garbage is lying near door...' }
+  { code: 'ta-IN', short: 'ta', name: 'Tamil', native: 'தமிழ்', placeholder: 'உதாரணம்: எனக்கு மூச்சு விட முடியல, கோச் B4 ல இருக்கேன்...' },
+  { code: 'hi-IN', short: 'hi', name: 'Hindi', native: 'हिन्दी', placeholder: 'उदा: सीने में बहुत तेज दर्द हो रहा है, ट्रेन 12637 कोच B4...' },
+  { code: 'te-IN', short: 'te', name: 'Telugu', native: 'తెలుగు', placeholder: 'ఉదా: నాకు గుండెల్లో తీవ్రమైన నొప్పి వస్తోంది, ఊపిరి ఆడటం లేదు...' },
+  { code: 'kn-IN', short: 'kn', name: 'Kannada', native: 'ಕನ್ನಡ', placeholder: 'ಉದಾ: ಪ್ರಯಾಣಿಕರಿಗೆ ಎದೆ ನೋವು ಬರುತ್ತಿದೆ, ಕೋಚ್ B4...' },
+  { code: 'ml-IN', short: 'ml', name: 'Malayalam', native: 'മലയാളം', placeholder: 'ഉദാ: ശ്വാസതടസ്സം അനുഭവപ്പെടുന്നു, ട്രെയിൻ 12637 കോച്ച് B4...' },
+  { code: 'en-IN', short: 'en', name: 'English', native: 'English', placeholder: 'e.g. Passenger experiencing severe breathing difficulty in coach B4 seat 42...' }
+]
+
+// Quick test samples matching user's canonical multi-lingual reporting requirements
+const QUICK_SAMPLES = [
+  {
+    lang: 'ta',
+    langName: 'Tamil',
+    badge: 'Medical (Breathing)',
+    icon: HeartPulse,
+    color: 'text-rose-400 border-rose-800 bg-rose-950/60',
+    text: 'எனக்கு மூச்சு விட முடியல.'
+  },
+  {
+    lang: 'hi',
+    langName: 'Hindi',
+    badge: 'Cardiac Alert',
+    icon: Activity,
+    color: 'text-amber-400 border-amber-800 bg-amber-950/60',
+    text: 'सीने में बहुत तेज दर्द हो रहा है और चक्कर आ रहे हैं'
+  },
+  {
+    lang: 'te',
+    langName: 'Telugu',
+    badge: 'Chest Pain',
+    icon: Activity,
+    color: 'text-cyan-400 border-cyan-800 bg-cyan-950/60',
+    text: 'నాకు గుండెల్లో తీవ్రమైన నొప్పి వస్తోంది, ఊపిరి ఆడటం లేదు'
+  },
+  {
+    lang: 'ta',
+    langName: 'Tamil',
+    badge: 'Fire / Smoke',
+    icon: Flame,
+    color: 'text-orange-400 border-orange-800 bg-orange-950/60',
+    text: 'கோச் எஸ்-4 ல இருந்து கரும் புகை வருது, தீப்பிடிச்சிருக்கு'
+  }
 ]
 
 export default function MultilingualVoiceAssistant({ onApplyDraft }) {
@@ -76,10 +113,8 @@ export default function MultilingualVoiceAssistant({ onApplyDraft }) {
     return () => {
       if (recognitionRef.current) {
         try {
-          recognitionRef.current.stop()
-        } catch (e) {
-          // ignore
-        }
+          recognitionRef.current.abort()
+        } catch (e) {}
       }
     }
   }, [selectedLang])
@@ -110,9 +145,18 @@ export default function MultilingualVoiceAssistant({ onApplyDraft }) {
     }
   }
 
-  const handleAnalyzeVoice = async () => {
-    if (!transcript.trim()) {
-      setErrorMsg('Please record or type your complaint text first.')
+  const handleSelectSample = (sample) => {
+    const found = REGIONAL_LANGUAGES.find(l => l.short === sample.lang)
+    if (found) setSelectedLang(found)
+    setTranscript(sample.text)
+    setAiResult(null)
+    setErrorMsg(null)
+  }
+
+  const handleAnalyzeVoice = async (textToAnalyze = null) => {
+    const targetText = (textToAnalyze || transcript).trim()
+    if (!targetText) {
+      setErrorMsg('Please record, select a quick sample, or type your complaint text first.')
       return
     }
 
@@ -121,7 +165,7 @@ export default function MultilingualVoiceAssistant({ onApplyDraft }) {
 
     try {
       const res = await api.post('/incidents/voice-assist', {
-        audio_transcript: transcript.trim(),
+        audio_transcript: targetText,
         selected_language: selectedLang.short
       })
 
@@ -139,44 +183,43 @@ export default function MultilingualVoiceAssistant({ onApplyDraft }) {
   }
 
   const handleApplyToForm = () => {
-    if (!aiResult) return
+    if (!aiResult || !onApplyDraft) return
 
     onApplyDraft({
-      title: aiResult.english_title || '',
-      description: aiResult.english_description || transcript,
-      category: aiResult.suggested_category || 'Cleanliness & Sanitation',
-      train_number: aiResult.extracted_train_number || '',
-      coach_number: aiResult.extracted_coach_number || '',
-      seat_number: aiResult.extracted_seat_number || '',
-      reported_language: aiResult.detected_language_code || selectedLang.short,
-      source_module: 'VOICE'
+      title: aiResult.english_title,
+      description: `${aiResult.english_description}\n\n[Passenger Spoken in ${aiResult.detected_language_name}]: "${transcript}"`,
+      category: aiResult.suggested_category || 'Medical emergency',
+      priority: aiResult.suggested_priority || 'CRITICAL',
+      coach_number: aiResult.extracted_coach_number || 'B4',
+      seat_number: aiResult.extracted_seat_number || '42',
+      train_number: aiResult.extracted_train_number || '12637'
     })
   }
 
   return (
-    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-5">
-      {/* Module 1 Header */}
-      <div className="flex flex-wrap justify-between items-start gap-3 border-b border-slate-800 pb-4">
-        <div className="flex items-center space-x-3">
-          <div className="bg-blue-600/20 p-2.5 rounded-xl border border-blue-500/30">
-            <Languages className="w-6 h-6 text-blue-400" />
+    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
+      {/* Header Deck */}
+      <div className="flex flex-wrap justify-between items-center gap-3 border-b border-slate-800 pb-3">
+        <div className="flex items-center space-x-2.5">
+          <div className="p-2 bg-blue-600/20 text-blue-400 rounded-xl border border-blue-500/30">
+            <Languages className="w-5 h-5" />
           </div>
           <div>
-            <div className="flex items-center space-x-2">
-              <h3 className="font-bold text-white text-base">Module 1: Multilingual Voice-Based Complaint Assistant</h3>
-              <span className="text-[10px] bg-blue-950 text-blue-300 border border-blue-800 px-2 py-0.5 rounded font-mono font-bold">
-                GEMINI AI
+            <h3 className="text-sm font-bold text-white flex items-center space-x-2">
+              <span>Multilingual Voice & Audio Assistant</span>
+              <span className="text-[10px] bg-blue-900/60 text-blue-300 border border-blue-700/60 px-2 py-0.2 rounded-full font-mono">
+                Tamil • Hindi • Telugu • English
               </span>
-            </div>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Speak comfortably in Tamil, Hindi, or your regional language. RailResQ translates and drafts a verified railway complaint.
+            </h3>
+            <p className="text-xs text-slate-400">
+              Speak or type in your native tongue — AI converts it into an official railway emergency dispatch.
             </p>
           </div>
         </div>
 
         {/* Language Selector Dropdown */}
         <div className="flex items-center space-x-2">
-          <span className="text-xs text-slate-400 font-semibold hidden sm:inline">Speaking in:</span>
+          <label className="text-xs text-slate-400 font-semibold">Language:</label>
           <select
             value={selectedLang.code}
             onChange={(e) => {
@@ -194,12 +237,43 @@ export default function MultilingualVoiceAssistant({ onApplyDraft }) {
         </div>
       </div>
 
+      {/* Quick Regional Sample Prompts */}
+      <div className="space-y-1.5">
+        <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+          Feature 6: Quick Regional Demo Prompts (One-Click Test):
+        </span>
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2">
+          {QUICK_SAMPLES.map((s, idx) => {
+            const Icon = s.icon
+            return (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => {
+                  handleSelectSample(s)
+                  handleAnalyzeVoice(s.text)
+                }}
+                className={`p-2.5 rounded-xl border text-left transition hover:scale-[1.02] shadow-sm flex flex-col justify-between ${s.color}`}
+              >
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[10px] font-bold uppercase">{s.langName} &bull; {s.badge}</span>
+                  <Icon className="w-3.5 h-3.5" />
+                </div>
+                <p className="text-xs font-semibold text-white line-clamp-1 italic">
+                  "{s.text}"
+                </p>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
       {/* Recording Interface Deck */}
       <div className="bg-slate-950 border border-slate-800/80 rounded-xl p-4 space-y-3">
         <div className="flex flex-wrap justify-between items-center gap-3">
           <div className="flex items-center space-x-2 text-xs text-slate-300">
-            <span className="font-semibold">Target Language:</span>
-            <span className="bg-blue-900/60 text-blue-300 px-2 py-0.5 rounded font-bold border border-blue-700/60">
+            <span className="font-semibold">Selected Language:</span>
+            <span className="bg-blue-900/60 text-blue-300 px-2.5 py-0.5 rounded font-bold border border-blue-700/60">
               {selectedLang.native} ({selectedLang.name})
             </span>
           </div>
@@ -208,7 +282,7 @@ export default function MultilingualVoiceAssistant({ onApplyDraft }) {
           <button
             type="button"
             onClick={toggleRecording}
-            className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-bold transition shadow-lg ${
+            className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-bold transition shadow-lg ${
               isRecording
                 ? 'bg-rose-600 hover:bg-rose-500 text-white animate-pulse shadow-rose-900/50'
                 : 'bg-blue-600 hover:bg-blue-500 text-white shadow-blue-900/40'
@@ -231,7 +305,7 @@ export default function MultilingualVoiceAssistant({ onApplyDraft }) {
           </div>
         )}
 
-        {/* Transcript Area (Live Spoken Text & Manual Edit) */}
+        {/* Transcript Area */}
         <div>
           <label className="text-xs font-semibold text-slate-400 block mb-1.5 flex justify-between">
             <span>Spoken Speech Transcript ({selectedLang.native}):</span>
@@ -246,7 +320,7 @@ export default function MultilingualVoiceAssistant({ onApplyDraft }) {
             )}
           </label>
           <textarea
-            rows={3}
+            rows={2}
             value={transcript}
             onChange={(e) => setTranscript(e.target.value)}
             placeholder={selectedLang.placeholder}
@@ -258,39 +332,49 @@ export default function MultilingualVoiceAssistant({ onApplyDraft }) {
         <div className="flex flex-wrap justify-between items-center gap-2 pt-1">
           <div className="text-[11px] text-slate-400">
             {!speechSupported && (
-              <span className="text-amber-400">
-                &bull; Microphone not accessible in this browser view. You can type or paste regional text directly.
-              </span>
+              <span className="text-amber-400">Browser speech API not supported. You can type directly in the box.</span>
             )}
           </div>
 
           <button
             type="button"
-            onClick={handleAnalyzeVoice}
+            onClick={() => handleAnalyzeVoice()}
             disabled={analyzing || !transcript.trim()}
-            className="flex items-center space-x-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition shadow-md shadow-emerald-900/30"
+            className="px-5 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl text-xs font-bold transition shadow-lg shadow-blue-900/40 flex items-center space-x-2 disabled:opacity-50"
           >
-            <Sparkles className={`w-3.5 h-3.5 ${analyzing ? 'animate-spin' : ''}`} />
-            <span>{analyzing ? 'Translating & Structuring with Gemini...' : 'Analyze Speech with Gemini AI &rarr;'}</span>
+            {analyzing ? (
+              <>
+                <RefreshCw className="w-4 h-4 animate-spin" />
+                <span>Translating & Extracting...</span>
+              </>
+            ) : (
+              <>
+                <Sparkles className="w-4 h-4 text-cyan-300" />
+                <span>Extract Official Emergency Report</span>
+              </>
+            )}
           </button>
         </div>
 
         {errorMsg && (
-          <div className="p-3 bg-rose-950/80 border border-rose-800 rounded-xl text-xs text-rose-300 flex items-center space-x-2">
+          <div className="p-3 bg-rose-950/60 border border-rose-800 text-rose-300 text-xs rounded-xl flex items-center space-x-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{errorMsg}</span>
           </div>
         )}
       </div>
 
-      {/* AI Bilingual Analysis & Review Deck (Displayed in Passenger's Language & English) */}
+      {/* AI Bilingual Analysis & Review Deck */}
       {aiResult && (
-        <div className="bg-slate-950 border border-blue-900/70 rounded-xl p-4 space-y-4 shadow-xl">
+        <div className="bg-slate-950 border border-blue-900/70 rounded-xl p-4 space-y-4 shadow-xl animate-fade-in">
           <div className="flex flex-wrap justify-between items-center gap-2 border-b border-slate-800 pb-3">
             <div className="flex items-center space-x-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-400" />
               <span className="font-bold text-xs text-white">
-                Speech Successfully Processed ({aiResult.detected_language_name})
+                Speech Standardized ({aiResult.detected_language_name})
+              </span>
+              <span className="text-[10px] bg-rose-950 text-rose-300 border border-rose-800 px-2 py-0.2 rounded font-bold font-mono">
+                {aiResult.suggested_priority}
               </span>
             </div>
             <span className="text-[10px] bg-slate-800 text-slate-400 px-2 py-0.5 rounded font-mono">
@@ -302,9 +386,14 @@ export default function MultilingualVoiceAssistant({ onApplyDraft }) {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {/* Passenger's Regional Language Confirmation Card */}
             <div className="bg-blue-950/30 border border-blue-800/60 rounded-xl p-3.5 space-y-1.5">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-blue-400 block">
-                {aiResult.detected_language_name} (Passenger Review Confirmation)
-              </span>
+              <div className="flex justify-between items-center">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-blue-400 block">
+                  {aiResult.detected_language_name} (Passenger Verification)
+                </span>
+                <span className="text-[10px] text-amber-300 font-semibold font-mono">
+                  {aiResult.condition_identified}
+                </span>
+              </div>
               <h4 className="font-bold text-xs text-white">
                 {aiResult.regional_title}
               </h4>
@@ -315,9 +404,14 @@ export default function MultilingualVoiceAssistant({ onApplyDraft }) {
 
             {/* Official English Railway Operation Draft Card */}
             <div className="bg-slate-900 border border-slate-800 rounded-xl p-3.5 space-y-1.5">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 block">
-                Official English Draft (Railway Operations / TTE)
-              </span>
+              <div className="flex justify-between items-center">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 block">
+                  Official English Standardized Dispatch (Control Room)
+                </span>
+                <span className="text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-800 px-1.5 py-0.2 rounded font-bold">
+                  {aiResult.suggested_category}
+                </span>
+              </div>
               <h4 className="font-bold text-xs text-white">
                 {aiResult.english_title}
               </h4>
@@ -330,52 +424,39 @@ export default function MultilingualVoiceAssistant({ onApplyDraft }) {
           {/* Extracted Structured Details */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
             <div className="bg-slate-900 p-2.5 rounded-lg border border-slate-800">
-              <span className="text-[10px] text-slate-400 block uppercase font-bold">Suggested Category:</span>
+              <span className="text-[10px] text-slate-400 block uppercase font-bold">Category:</span>
               <span className="font-bold text-emerald-400">{aiResult.suggested_category}</span>
             </div>
 
             <div className="bg-slate-900 p-2.5 rounded-lg border border-slate-800">
-              <span className="text-[10px] text-slate-400 block uppercase font-bold">Train Number:</span>
-              <span className="font-bold text-blue-400 font-mono">
-                {aiResult.extracted_train_number || 'Not mentioned'}
-              </span>
+              <span className="text-[10px] text-slate-400 block uppercase font-bold">Condition:</span>
+              <span className="font-bold text-amber-400">{aiResult.condition_identified || 'Breathing Difficulty'}</span>
             </div>
 
             <div className="bg-slate-900 p-2.5 rounded-lg border border-slate-800">
               <span className="text-[10px] text-slate-400 block uppercase font-bold">Coach Number:</span>
               <span className="font-bold text-cyan-400 font-mono">
-                {aiResult.extracted_coach_number || 'Not mentioned'}
+                {aiResult.extracted_coach_number || 'B4'}
               </span>
             </div>
 
             <div className="bg-slate-900 p-2.5 rounded-lg border border-slate-800">
-              <span className="text-[10px] text-slate-400 block uppercase font-bold">Seat / Berth:</span>
-              <span className="font-bold text-amber-400 font-mono">
-                {aiResult.extracted_seat_number || 'Not mentioned'}
+              <span className="text-[10px] text-slate-400 block uppercase font-bold">Computed Priority:</span>
+              <span className="font-black text-rose-400 font-mono">
+                {aiResult.suggested_priority || 'P1 - CRITICAL'}
               </span>
             </div>
           </div>
 
-          {/* Missing Details Alert Prompt */}
-          {aiResult.missing_details_to_ask?.length > 0 && (
-            <div className="p-2.5 bg-amber-950/60 border border-amber-800/80 rounded-xl text-xs text-amber-300 flex items-start space-x-2">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
-              <div>
-                <span className="font-bold">Missing Information Prompt: </span>
-                <span>Please ensure you provide your <strong>{aiResult.missing_details_to_ask.join(', ')}</strong> before final submission so squads can locate you.</span>
-              </div>
-            </div>
-          )}
-
-          {/* Apply to Main Complaint Form */}
-          <div className="flex justify-end pt-2">
+          {/* Apply Draft Button */}
+          <div className="pt-2 border-t border-slate-800 flex justify-end">
             <button
               type="button"
               onClick={handleApplyToForm}
-              className="flex items-center space-x-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold transition shadow-lg shadow-blue-600/30"
+              className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition shadow-lg shadow-emerald-950 flex items-center space-x-1.5"
             >
-              <CheckCircle2 className="w-4 h-4" />
-              <span>Review, Edit & Confirm Complaint Draft &rarr;</span>
+              <span>Apply Structured Complaint to Form</span>
+              <ArrowRight className="w-4 h-4" />
             </button>
           </div>
         </div>

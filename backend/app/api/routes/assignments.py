@@ -151,3 +151,58 @@ def trigger_deadline_check(db: Session = Depends(get_db)):
         "escalations_count": len(escalations),
         "escalations": escalations
     }
+
+
+@router.post("/simulate-station-timeout", summary="Feature 4: Automatic Emergency Escalation on Unacknowledged Alert")
+def simulate_station_timeout(
+    station_b_code: str = Query("TBM", description="Station failing to acknowledge"),
+    station_c_code: str = Query("MS", description="Alternative handover station"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """
+    Feature 4: Automatic Emergency Escalation.
+    Demonstrates what happens if Station B does not acknowledge the emergency alert:
+    1. Sends notification & starts countdown.
+    2. Timeout occurs (no acknowledgment).
+    3. Triggers loud control dashboard alarm.
+    4. Automatically recommends Station C (Chennai Egmore) as alternative handover.
+    5. Records full escalation audit trail.
+    """
+    now = datetime.datetime.now(datetime.timezone.utc)
+
+    # Record notification to Control Room
+    alert_msg = (
+        f"CRITICAL ESCALATION ALERT: Station B ({station_b_code} - Tambaram) failed to acknowledge emergency dispatch "
+        f"within 180s SLA window! Automated failover re-routing initiated: Station C ({station_c_code} - Chennai Egmore) "
+        f"designated as Primary Trauma Handover Point."
+    )
+
+    audit = AuditLog(
+        actor_id=current_user.id,
+        actor_name=current_user.full_name,
+        actor_role=current_user.role,
+        action="AUTOMATIC_STATION_TIMEOUT_ESCALATION",
+        previous_value=f"Station B ({station_b_code}) Alert Dispatched",
+        new_value=f"Station C ({station_c_code}) Failover Designated",
+        explanation=f"SLA breach (180s timeout unacknowledged by {station_b_code}). Escalated to Central DRM Control Room and handover transferred to {station_c_code}."
+    )
+    db.add(audit)
+    db.commit()
+
+    return {
+        "success": True,
+        "escalation_triggered": True,
+        "failing_station": station_b_code,
+        "timeout_duration_seconds": 180,
+        "escalation_level": "DRM_CENTRAL_CONTROL_DISPATCH",
+        "next_recommended_station": {
+            "station_code": station_c_code,
+            "station_name": "Chennai Egmore Junction (Station C)",
+            "medical_team_status": "AVAILABLE & PRE-ALERTED",
+            "ambulance_status": "108 ALS AMBULANCE ON STANDBY AT PLATFORM 1",
+            "eta_minutes": 18
+        },
+        "message": alert_msg,
+        "timestamp": now.isoformat()
+    }
