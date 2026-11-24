@@ -328,3 +328,8 @@ Return PURE JSON. Do not include markdown code block backticks.
             "draft_description": "Uploaded image exhibits structural damage to passenger coach fixtures. Mechanical inspection & carriage replacement scheduled at terminal.",
             "missing_details_to_ask": ["Coach Number", "Seat / Berth Number"]
         }
+
+
+# Singleton instance exported for routes
+complaint_ai_service = ComplaintAIService()
+
