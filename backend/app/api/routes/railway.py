@@ -69,27 +69,34 @@ def test_qrail_connection(
 
 @router.get("/trains/live-fleet", summary="Get Real-Time Live Running Status of All Monitored Trains")
 def get_live_fleet(
-    mode: Optional[str] = Query(None, description="LIVE, QRAIL, or SIMULATED"),
+    mode: Optional[str] = Query(None, description="LIVE, RAILRADAR, or SIMULATED"),
+    active_train: Optional[str] = Query(None, description="Selected train to fetch live RailRadar telemetry for"),
     qrail_key: Optional[str] = Query(None, description="Optional QRail.in API key override")
 ):
     """
-    Returns live telemetry, moving GPS coordinates, speeds, delays, and emergency flags
-    for all trains in the national railway network (via QRail.in API or corridor telemetry).
+    Returns live telemetry, GPS-based tracking estimates, speeds, delays, and emergency flags
+    for monitored trains (integrating RailRadar API v1 for selected train + corridor telemetry).
     """
-    return train_tracker.get_all_trains_fleet(force_mode=mode, qrail_key=qrail_key)
+    return train_tracker.get_all_trains_fleet(force_mode=mode, qrail_key=qrail_key, active_train=active_train)
 
 
 @router.get("/trains/{train_number}/status", summary="Get Train Realtime Context & Live GPS Telemetry")
 def get_train_status(
     train_number: str,
-    mode: Optional[str] = Query(None, description="LIVE, QRAIL, or SIMULATED"),
+    mode: Optional[str] = Query(None, description="LIVE, RAILRADAR, or SIMULATED"),
+    force_refresh: bool = Query(False, description="Bypass 60s cache and force fresh RailRadar API call"),
     qrail_key: Optional[str] = Query(None, description="Optional QRail.in API key override")
 ):
     """
-    Returns real-time running status, dynamic GPS coordinates, current speed,
-    delay minutes, and upcoming station countdown. Integrates QRail.in live API.
+    Returns live train running status, GPS-based tracking estimates, speed,
+    delay minutes, station schedule, and coach composition from RailRadar API v1.
     """
-    return train_tracker.get_train_status(train_number, force_mode=mode, qrail_key=qrail_key)
+    return train_tracker.get_train_status(
+        train_number,
+        force_mode=mode,
+        qrail_key=qrail_key,
+        force_refresh=force_refresh
+    )
 
 
 @router.get("/trains/{train_number}/schedule", summary="Get Train Route Stations & Schedule")
@@ -147,10 +154,64 @@ def get_station_detail(station_id: int, db: Session = Depends(get_db)):
 # RailRadar Official API Endpoints
 # ==========================================
 
-@router.get("/railradar/status", summary="Get RailRadar Developer API Status")
+class RailRadarConfigRequest(BaseModel):
+    api_key: str
+
+
+@router.get("/railradar/status", summary="Get RailRadar Developer API Status & Sandbox Quota")
 def get_railradar_status():
-    """Returns configuration and capabilities of the RailRadar API integration."""
+    """Returns configuration, live quota headers, and capabilities of the RailRadar API v1 integration."""
     return railradar_provider.get_status_info()
+
+
+@router.post("/railradar/configure", summary="Configure RailRadar API Key")
+def configure_railradar(payload: RailRadarConfigRequest):
+    """Saves and activates user's RailRadar Developer API key."""
+    railradar_provider.set_api_key(payload.api_key)
+    return {
+        "success": True,
+        "message": "RailRadar API Key configured and active.",
+        "status": railradar_provider.get_status_info()
+    }
+
+
+@router.post("/railradar/test", summary="Test RailRadar API v1 Live Connection")
+def test_railradar_connection(
+    train_number: str = Query("22436", description="Train number to test (default: 22436 Vande Bharat)"),
+    api_key: Optional[str] = Query(None, description="Optional API key override to test")
+):
+    """
+    Tests live request to https://api.railradar.in/v1/trains/{train_number}/live
+    and returns live running status + rate-limit quota headers.
+    """
+    if api_key and api_key.strip():
+        railradar_provider.set_api_key(api_key.strip())
+
+    status_info = railradar_provider.get_status_info()
+    if not railradar_provider.api_key:
+        return {
+            "success": False,
+            "message": "No RailRadar API key configured.",
+            "status": status_info
+        }
+
+    live_res = train_tracker.get_train_status(train_number, force_mode="LIVE", force_refresh=True)
+    is_live_rr = live_res and not live_res.get("is_simulated")
+    updated_info = railradar_provider.get_status_info()
+
+    if is_live_rr:
+        return {
+            "success": True,
+            "message": f"RailRadar v1 Live Connected for #{train_number} ({live_res.get('train_name')})!",
+            "status": updated_info,
+            "telemetry": live_res
+        }
+    return {
+        "success": False,
+        "message": f"RailRadar live lookup unavailable ({updated_info['quota'].get('last_error') or 'Fallback active'}).",
+        "status": updated_info,
+        "fallback_telemetry": live_res
+    }
 
 
 @router.get("/trains/{train_number}/coaches", summary="Get Train Coach Composition & Layout")
@@ -171,7 +232,7 @@ def get_train_coaches(
         Incident.status.notin_(["RESOLVED", "CLOSED"])
     ).all()
 
-    incident_coaches = {inc.coach_number.upper(): inc for inc in active_incidents}
+    incident_coaches = {(inc.coach_number or "").upper(): inc for inc in active_incidents}
 
     # Mark active emergency flags on specific coaches
     for coach in coach_data.get("coaches", []):
@@ -181,7 +242,7 @@ def get_train_coaches(
             coach["has_active_emergency"] = True
             coach["incident_id"] = inc.id
             coach["incident_category"] = inc.category
-            coach["incident_priority"] = inc.priority
+            coach["incident_priority"] = inc.approved_priority or inc.suggested_priority
 
     return coach_data
 
@@ -189,27 +250,34 @@ def get_train_coaches(
 @router.get("/stations/{station_code}/live-board", summary="Get Live Station Arrivals & Departures Board")
 def get_station_live_board(
     station_code: str,
-    hours_ahead: int = Query(4, ge=1, le=8, description="Time window ahead in hours (default: 4)")
+    hours_ahead: int = Query(4, ge=1, le=8, description="Time window ahead in hours (default: 4)"),
+    force_refresh: bool = Query(False, description="Bypass 90s cache and force fresh RailRadar API call")
 ):
     """
-    Returns the real-time live timetable board for any station,
-    including approaching trains, platform numbers, and live delay minutes.
+    Returns the real-time live timetable board & station information from RailRadar v1,
+    including approaching trains, platform numbers, expected arrivals, and live delay minutes.
     """
-    return railradar_provider.get_station_live(station_code, hours_ahead=hours_ahead)
+    return railradar_provider.get_station_live(station_code, hours_ahead=hours_ahead, force_refresh=force_refresh)
 
 
 @router.get("/trains/{train_number}/route-schedule", summary="Get Full Train Schedule & Station Route")
 def get_train_route_schedule(
     train_number: str,
-    halts_only: bool = Query(True, description="Filter only halting stations")
+    halts_only: bool = Query(True, description="Filter only halting stations"),
+    force_refresh: bool = Query(False, description="Bypass schedule cache")
 ):
     """
-    Returns the complete route timetable sequence from RailRadar.
+    Returns the complete route timetable sequence and station metadata from RailRadar v1.
     """
-    res = railradar_provider.get_train_schedule(train_number)
+    res = railradar_provider.get_train_schedule(train_number, halts_only=halts_only, force_refresh=force_refresh)
     if res:
-        return res
-    # Fallback to train_tracker schedule
+        return {
+            "success": True,
+            "source": "RailRadar API v1 Schedule & Route",
+            "train_number": train_number,
+            "quota": railradar_provider.quota_info,
+            "data": res
+        }
     return {
         "success": True,
         "source": "RailResQ Verified Schedule",

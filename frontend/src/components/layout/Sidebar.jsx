@@ -31,7 +31,8 @@ import {
   Building2,
   Globe,
   Bot,
-  Bed
+  Bed,
+  CloudRain
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 
@@ -168,6 +169,10 @@ export default function Sidebar() {
                   <LayoutGrid className="w-4 h-4 text-cyan-400" />
                   <span>Coach Layout & Berths</span>
                 </NavLink>
+                <NavLink to="/weather" className={linkClass}>
+                  <CloudRain className="w-4 h-4 text-sky-400" />
+                  <span>Weather Intelligence</span>
+                </NavLink>
               </nav>
             </div>
 
@@ -199,6 +204,10 @@ export default function Sidebar() {
                 <NavLink to="/coaches" className={linkClass}>
                   <LayoutGrid className="w-4 h-4 text-cyan-400" />
                   <span>24-Coach Layout Inspector</span>
+                </NavLink>
+                <NavLink to="/operator/weather" className={linkClass}>
+                  <CloudRain className="w-4 h-4 text-sky-400" />
+                  <span>Weather Intelligence</span>
                 </NavLink>
               </nav>
             </div>

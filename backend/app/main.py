@@ -27,6 +27,7 @@ from app.api.routes import (
     tourism,
     travel_guide,
     super_admin,
+    weather,
 )
 
 logging.basicConfig(
@@ -120,6 +121,7 @@ app.include_router(transport.router, prefix=api_prefix)
 app.include_router(tourism.router, prefix=api_prefix)
 app.include_router(travel_guide.router, prefix=api_prefix)
 app.include_router(super_admin.router, prefix=api_prefix)
+app.include_router(weather.router, prefix=api_prefix)
 
 
 @app.websocket("/ws/dashboard")

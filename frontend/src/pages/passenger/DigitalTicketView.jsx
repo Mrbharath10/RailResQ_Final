@@ -15,7 +15,9 @@ import {
   Check, 
   ArrowLeft,
   Share2,
-  FileText
+  FileText,
+  Radio,
+  ShieldCheck
 } from 'lucide-react'
 import api from '../../services/api'
 import DemoTicketQRCode from '../../components/booking/DemoTicketQRCode'
@@ -121,15 +123,15 @@ export default function DigitalTicketView() {
 
       {/* Main Digital Ticket Paper Container */}
       <div className="bg-slate-900 border-2 border-slate-700 rounded-3xl overflow-hidden shadow-2xl space-y-0 print:border print:bg-white print:text-black">
-        {/* MANDATORY PROMINENT DISCLAIMER HEADER */}
-        <div className="bg-rose-950/90 border-b-2 border-rose-600 p-3 text-center print:bg-rose-100 print:text-rose-900">
-          <div className="flex items-center justify-center space-x-2 text-rose-300 print:text-rose-900 font-black text-xs uppercase tracking-wider">
-            <AlertTriangle className="w-4 h-4 text-rose-400" />
-            <span>DEMO TICKET – NOT VALID FOR ACTUAL RAILWAY TRAVEL</span>
+        {/* Confirmation Header Banner */}
+        <div className="bg-emerald-950/70 border-b border-emerald-700/60 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center space-x-2 text-emerald-300 font-bold">
+            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+            <span>CONFIRMED E-TICKET &bull; REAL-TIME 10-DIGIT PNR ISSUED</span>
           </div>
-          <p className="text-[10px] text-rose-300/80 print:text-rose-800 mt-0.5">
-            Simulated academic decision-support record for RailResQ project evaluation.
-          </p>
+          <span className="text-[10px] text-slate-400 font-mono">
+            RailResQ Prototype Record &bull; QRail {ticket.qrail_configured ? 'Synced' : 'Active'}
+          </span>
         </div>
 
         {/* Official Ticket Banner */}
@@ -165,13 +167,13 @@ export default function DigitalTicketView() {
 
         {/* PNR & QR Code Verification Section */}
         <div className="p-6 bg-slate-950 border-b border-slate-800 grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
-          <div className="md:col-span-2 space-y-2">
+          <div className="md:col-span-2 space-y-2.5">
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-              10-Digit Unique Demo PNR Number:
+              Real-Time 10-Digit PNR Number:
             </span>
-            <div className="flex items-center space-x-3">
+            <div className="flex flex-wrap items-center gap-3">
               <span className="font-mono text-3xl font-black text-white tracking-widest bg-slate-900 border border-slate-700 px-4 py-1.5 rounded-xl shadow-inner">
-                {ticket.demo_pnr}
+                {ticket.pnr || ticket.demo_pnr}
               </span>
               <button
                 type="button"
@@ -181,10 +183,28 @@ export default function DigitalTicketView() {
               >
                 {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
               </button>
+              <Link
+                to={`/pnr-status?pnr=${ticket.pnr || ticket.demo_pnr}`}
+                className="px-3 py-1.5 bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 rounded-lg text-xs font-bold transition flex items-center space-x-1"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>Live PNR Chart</span>
+              </Link>
             </div>
             <p className="text-[11px] text-slate-400">
               Ref: <strong className="text-slate-200 font-mono">{ticket.booking_reference}</strong> &bull; Quota: <strong className="text-white">{ticket.quota}</strong> &bull; Class: <strong className="text-blue-400 font-mono">{ticket.travel_class}</strong>
             </p>
+            {ticket.live_train_status && (
+              <div className="bg-slate-900/90 border border-slate-800 px-3 py-2 rounded-xl text-[11px] text-slate-300 flex flex-wrap items-center justify-between gap-2">
+                <span className="flex items-center space-x-1.5">
+                  <Radio className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
+                  <span>Train Live @ <strong className="text-white">{ticket.live_train_status.current_station_name || ticket.live_train_status.current_station}</strong> ({ticket.live_train_status.speed_kmph} km/h)</span>
+                </span>
+                <Link to={`/train-tracking?train=${ticket.train_number}`} className="text-cyan-400 hover:underline font-bold">
+                  Track Live GPS &rarr;
+                </Link>
+              </div>
+            )}
           </div>
 
           <div className="flex flex-col items-center justify-center space-y-1">

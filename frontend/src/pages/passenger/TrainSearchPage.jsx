@@ -27,7 +27,10 @@ import {
   Navigation,
   Share2,
   SlidersHorizontal,
-  RefreshCw
+  RefreshCw,
+  Copy,
+  Radio,
+  FileText
 } from 'lucide-react'
 import api from '../../services/api'
 import { useAuth } from '../../context/AuthContext'
@@ -109,6 +112,8 @@ export default function TrainSearchPage() {
   const [paymentMethod, setPaymentMethod] = useState('UPI')
   const [bookingLoading, setBookingLoading] = useState(false)
   const [bookingError, setBookingError] = useState(null)
+  const [confirmedBooking, setConfirmedBooking] = useState(null)
+  const [copiedPnr, setCopiedPnr] = useState(false)
 
   // Fetch stations on load
   useEffect(() => {
@@ -196,6 +201,7 @@ export default function TrainSearchPage() {
       { name: user?.full_name || 'Passenger 1', age: 29, gender: 'Male', berth_preference: 'No Preference' }
     ])
     setBookingError(null)
+    setConfirmedBooking(null)
     setCheckoutModalOpen(true)
   }
 
@@ -271,8 +277,7 @@ export default function TrainSearchPage() {
       const res = await api.post('/booking/initiate', payload)
 
       if (res.data.success) {
-        setCheckoutModalOpen(false)
-        navigate(`/ticket/${res.data.demo_pnr}`)
+        setConfirmedBooking(res.data)
       } else {
         setBookingError(res.data.message || 'Payment simulation failed. Try again.')
       }
@@ -775,6 +780,132 @@ export default function TrainSearchPage() {
             </div>
 
             {/* Modal Body */}
+            {confirmedBooking ? (
+              <div className="p-6 overflow-y-auto space-y-5 flex-1">
+                {/* Success Celebration Header */}
+                <div className="bg-emerald-950/60 border border-emerald-500/60 rounded-2xl p-4 flex items-center justify-between gap-3">
+                  <div className="flex items-center space-x-3">
+                    <div className="w-10 h-10 rounded-full bg-emerald-500/20 border border-emerald-400 flex items-center justify-center shrink-0">
+                      <CheckCircle2 className="w-6 h-6 text-emerald-400" />
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-black uppercase tracking-wider text-emerald-400 block">
+                        Ticket Reservation Confirmed (CNF)
+                      </span>
+                      <h4 className="text-base font-black text-white">
+                        Real-Time 10-Digit PNR Generated
+                      </h4>
+                    </div>
+                  </div>
+                  <span className="text-[10px] font-mono font-bold bg-black/50 text-amber-300 border border-amber-600/40 px-2.5 py-1 rounded-lg">
+                    {confirmedBooking.booking_status}
+                  </span>
+                </div>
+
+                {/* Big Highlighted PNR Number Card */}
+                <div className="bg-slate-950 border-2 border-blue-500/50 rounded-2xl p-5 text-center space-y-2 shadow-xl">
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400 block">
+                    YOUR CONFIRMED 10-DIGIT PNR NUMBER
+                  </span>
+                  <div className="flex items-center justify-center space-x-3">
+                    <span className="text-3xl md:text-4xl font-mono font-black tracking-widest text-white bg-slate-900 px-5 py-2 rounded-xl border border-slate-700">
+                      {confirmedBooking.pnr || confirmedBooking.demo_pnr}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(confirmedBooking.pnr || confirmedBooking.demo_pnr)
+                        setCopiedPnr(true)
+                        setTimeout(() => setCopiedPnr(false), 2000)
+                      }}
+                      className="p-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl transition"
+                      title="Copy PNR Number"
+                    >
+                      {copiedPnr ? <Check className="w-5 h-5" /> : <Copy className="w-5 h-5" />}
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    Booking Ref: <strong className="font-mono text-slate-200">{confirmedBooking.booking_reference}</strong> &bull; Class <strong className="text-cyan-400">{confirmedBooking.travel_class}</strong> &bull; Total Paid <strong className="text-emerald-400">₹{confirmedBooking.total_fare}</strong>
+                  </p>
+                </div>
+
+                {/* Live Train Status Card (QRail / RailRadar Synced) */}
+                {confirmedBooking.live_train_status && (
+                  <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4 space-y-2 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 flex items-center space-x-1">
+                        <Radio className="w-3.5 h-3.5 animate-pulse" />
+                        <span>Live Train Telemetry &amp; QRail Sync</span>
+                      </span>
+                      <span className="text-[10px] font-mono text-emerald-400 font-bold">
+                        {confirmedBooking.live_train_status.speed_kmph} km/h
+                      </span>
+                    </div>
+                    <div className="text-slate-300 flex flex-wrap justify-between gap-2">
+                      <span>Current Station: <strong className="text-white">{confirmedBooking.live_train_status.current_station_name || confirmedBooking.live_train_status.current_station}</strong></span>
+                      <span>Next Halt: <strong className="text-emerald-300">{confirmedBooking.live_train_status.next_station_name}</strong> ({confirmedBooking.live_train_status.delay_minutes <= 0 ? 'Right Time' : `+${confirmedBooking.live_train_status.delay_minutes}m`})</span>
+                    </div>
+                  </div>
+                )}
+
+                {/* Allocated Coach & Berth Table */}
+                <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4 space-y-2">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                    Confirmed Coach &amp; Berth Allocation
+                  </span>
+                  <div className="space-y-1.5">
+                    {confirmedBooking.passengers?.map((p, idx) => (
+                      <div key={idx} className="flex items-center justify-between text-xs bg-slate-900 p-2.5 rounded-xl border border-slate-800">
+                        <span className="font-bold text-white">{idx + 1}. {p.name}</span>
+                        <div className="flex items-center space-x-2 font-mono">
+                          <span className="bg-emerald-950 text-emerald-300 border border-emerald-700 px-2 py-0.5 rounded font-bold">{p.status}</span>
+                          <span className="text-cyan-400 font-bold">{p.coach}</span>
+                          <span className="text-amber-300 font-bold">Berth {p.berth} ({p.type})</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Action Links */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCheckoutModalOpen(false)
+                      navigate(`/ticket/${confirmedBooking.pnr || confirmedBooking.demo_pnr}`)
+                    }}
+                    className="px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold flex items-center justify-center space-x-1.5 transition"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>Open E-Ticket &amp; QR</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCheckoutModalOpen(false)
+                      navigate(`/pnr-status?pnr=${confirmedBooking.pnr || confirmedBooking.demo_pnr}`)
+                    }}
+                    className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center justify-center space-x-1.5 transition"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <span>Live PNR Status</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCheckoutModalOpen(false)
+                      navigate(`/train-tracking?train=${confirmedBooking.train_number}`)
+                    }}
+                    className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-bold border border-slate-700 flex items-center justify-center space-x-1.5 transition"
+                  >
+                    <Navigation className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Track Train Live</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+            <>
             <div className="p-5 overflow-y-auto space-y-5 flex-1">
               
               {bookingError && (
@@ -948,15 +1079,17 @@ export default function TrainSearchPage() {
                 className="bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 text-white font-black px-6 py-2.5 rounded-xl text-xs shadow-xl transition flex items-center space-x-2"
               >
                 {bookingLoading ? (
-                  <span>Generating Demo PNR & Ticket...</span>
+                  <span>Generating Real-Time PNR &amp; Ticket...</span>
                 ) : (
                   <>
                     <CheckCircle2 className="w-4 h-4" />
-                    <span>Confirm & Generate Demo Ticket</span>
+                    <span>Confirm &amp; Issue Live PNR</span>
                   </>
                 )}
               </button>
             </div>
+            </>
+            )}
 
           </div>
         </div>

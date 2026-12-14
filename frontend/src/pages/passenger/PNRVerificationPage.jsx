@@ -15,7 +15,10 @@ import {
   Check, 
   FileText,
   ArrowRight,
-  Info
+  Info,
+  Radio,
+  Zap,
+  Navigation
 } from 'lucide-react'
 import api from '../../services/api'
 
@@ -35,6 +38,11 @@ export default function PNRVerificationPage() {
   const [pnrResult, setPnrResult] = useState(null)
   const [errorMsg, setErrorMsg] = useState(null)
   const [copied, setCopied] = useState(false)
+  const [qrailInfo, setQrailInfo] = useState(null)
+
+  useEffect(() => {
+    api.get('/railway/qrail/status').then(r => setQrailInfo(r.data)).catch(() => {})
+  }, [])
 
   const handleVerify = async (pnrToQuery) => {
     const target = (pnrToQuery || inputPnr).trim()
@@ -92,14 +100,20 @@ export default function PNRVerificationPage() {
               <ShieldCheck className="w-6 h-6 text-emerald-400" />
             </div>
             <div>
-              <div className="flex items-center space-x-2">
-                <h1 className="text-2xl font-black text-white">PNR Status & Journey Verification</h1>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-2xl font-black text-white">Real-Time PNR Status &amp; Journey Verification</h1>
                 <span className="text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-800 px-2 py-0.5 rounded font-mono font-bold">
-                  10-DIGIT VERIFIER
+                  10-DIGIT LIVE PNR
                 </span>
+                {qrailInfo?.configured && (
+                  <span className="text-[10px] bg-amber-950 text-amber-300 border border-amber-700 px-2 py-0.5 rounded font-mono font-bold flex items-center space-x-1">
+                    <Zap className="w-3 h-3 text-amber-400" />
+                    <span>QRAIL v3: {qrailInfo.masked_key}</span>
+                  </span>
+                )}
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                Check coach & berth allocation &bull; Verify passenger chart status &bull; Cross-link with RailResQ emergency incident triage
+                Live QRail.in PNR &amp; confirmed RailResQ tickets &bull; Coach &amp; berth chart &bull; Real-time train running context
               </p>
             </div>
           </div>
@@ -199,12 +213,12 @@ export default function PNRVerificationPage() {
               <div className="flex items-center space-x-2">
                 <CheckCircle2 className="w-5 h-5 text-emerald-400" />
                 <span className="text-xs text-emerald-400 font-bold uppercase tracking-wider">
-                  Verified Booking Record (RailResQ Database)
+                  {pnrResult.pnr_source || 'Verified Live PNR Record'}
                 </span>
               </div>
               <div className="flex items-center space-x-3 pt-1">
                 <span className="font-mono text-2xl font-black text-white tracking-wider">
-                  {pnrResult.demo_pnr}
+                  {pnrResult.pnr || pnrResult.demo_pnr}
                 </span>
                 <button
                   type="button"
@@ -230,6 +244,32 @@ export default function PNRVerificationPage() {
               </span>
             </div>
           </div>
+
+          {/* Real-Time Train Running Context Strip */}
+          {pnrResult.live_train_status && (
+            <div className="bg-slate-950 border border-cyan-800/50 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="flex items-center space-x-2.5">
+                <Radio className="w-4 h-4 text-emerald-400 animate-pulse shrink-0" />
+                <div>
+                  <span className="text-[10px] text-cyan-400 font-bold uppercase block">
+                    Live Train Running Status ({pnrResult.live_train_status.data_mode})
+                  </span>
+                  <span className="text-slate-200">
+                    Currently @ <strong className="text-white">{pnrResult.live_train_status.current_station_name || pnrResult.live_train_status.current_station}</strong> &bull;
+                    Next Halt: <strong className="text-emerald-300">{pnrResult.live_train_status.next_station_name}</strong> (~{pnrResult.live_train_status.eta_next_station_minutes}m) &bull;
+                    Speed: <strong className="font-mono text-amber-300">{pnrResult.live_train_status.speed_kmph} km/h</strong>
+                  </span>
+                </div>
+              </div>
+              <Link
+                to={`/train-tracking?train=${pnrResult.train_number}`}
+                className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-[11px] font-bold flex items-center space-x-1 transition shrink-0"
+              >
+                <Navigation className="w-3 h-3" />
+                <span>Track Live GPS</span>
+              </Link>
+            </div>
+          )}
 
           {/* Train & Journey Route Timeline */}
           <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">

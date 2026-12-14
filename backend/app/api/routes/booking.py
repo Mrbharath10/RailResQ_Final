@@ -304,18 +304,21 @@ def get_my_bookings(
     }
 
 
-@router.get("/ticket/{pnr}", summary="Generate Digital Demo Ticket with QR Code Reference")
+@router.get("/ticket/{pnr}", summary="Generate Digital E-Ticket with Live PNR & Telemetry Reference")
 def get_digital_ticket(pnr: str, db: Session = Depends(get_db)):
     """
-    Returns full digital demo ticket payload containing Demo PNR, coach & berths,
-    fare breakdown, and official simulated travel disclaimer.
+    Returns full digital e-ticket payload containing confirmed 10-digit PNR,
+    coach & berths, fare breakdown, and live train running context.
     """
     clean_pnr = pnr.strip()
     booking = db.query(Booking).filter(Booking.demo_pnr == clean_pnr).first()
     if not booking:
-        raise HTTPException(status_code=404, detail=f"No ticket found for Demo PNR {clean_pnr}")
+        raise HTTPException(status_code=404, detail=f"No ticket found for PNR {clean_pnr}")
+
+    live_context = booking_engine._get_live_train_context(booking.train_number)
 
     return {
+        "pnr": booking.demo_pnr,
         "demo_pnr": booking.demo_pnr,
         "booking_reference": booking.booking_reference,
         "train_number": booking.train_number,
@@ -333,6 +336,8 @@ def get_digital_ticket(pnr: str, db: Session = Depends(get_db)):
         "payment_status": booking.payment_status,
         "payment_method": booking.payment_method,
         "transaction_id": booking.transaction_id,
+        "qrail_configured": bool(live_context.get("qrail_configured")),
+        "live_train_status": live_context,
         "fare_breakdown": {
             "base_fare": booking.base_fare,
             "reservation_charge": booking.reservation_charge,
@@ -356,7 +361,7 @@ def get_digital_ticket(pnr: str, db: Session = Depends(get_db)):
         "is_cancelled": booking.is_cancelled,
         "refund_amount": booking.refund_amount,
         "qr_code_data": f"RAILRESQ|PNR:{booking.demo_pnr}|TRAIN:{booking.train_number}|DATE:{booking.journey_date}|CLASS:{booking.travel_class}|STATUS:{booking.booking_status}",
-        "disclaimer": "DEMO TICKET - NOT VALID FOR ACTUAL RAILWAY TRAVEL.",
+        "disclaimer": "RailResQ Confirmed Reservation Record (Academic Decision-Support Prototype).",
         "issued_at": booking.created_at.isoformat() if booking.created_at else None
     }
 

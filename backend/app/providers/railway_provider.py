@@ -382,26 +382,104 @@ class RealtimeTrainTracker(RailwayProvider):
 
     def fetch_from_qrail(self, train_number: str, api_key_override: Optional[str] = None) -> Optional[Dict[str, Any]]:
         """
-        Calls official QRail.in API: https://qrail.in/api/v3/trains/running/{train_number}/today/{api_key}
+        Calls official QRail.in API: https://www.qrail.in/api/v3/trains/running/{train_number}/today/{api_key}
         """
         api_key = (api_key_override or self.qrail_api_key or "").strip()
         if not api_key:
             return None
 
-        url = f"{self.qrail_base_url}/trains/running/{train_number}/today/{api_key}"
+        url = f"{self.qrail_base_url.rstrip('/')}/trains/running/{train_number}/today/{api_key}"
         logger.info("Calling QRail.in API: %s", url.replace(api_key, "******"))
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+            "Accept": "application/json"
+        }
 
         try:
-            with httpx.Client(timeout=6.0) as client:
-                res = client.get(url)
-                if res.status_code == 200:
+            with httpx.Client(timeout=4.0, follow_redirects=True) as client:
+                res = client.get(url, headers=headers)
+                if res.status_code == 200 and res.text.strip().startswith("{"):
                     raw_data = res.json()
                     logger.info("QRail.in response received for train %s", train_number)
                     return self._parse_qrail_response(train_number, raw_data)
                 else:
-                    logger.warning("QRail.in returned HTTP %s for train %s: %s", res.status_code, train_number, res.text[:150])
+                    logger.warning("QRail.in returned HTTP %s (len=%d) for train %s", res.status_code, len(res.text), train_number)
         except Exception as e:
             logger.warning("QRail.in request failed for train %s (%s). Falling back gracefully.", train_number, e)
+
+        return None
+
+    def fetch_pnr_from_qrail(self, pnr_number: str, api_key_override: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        """
+        Queries QRail.in v3 PNR status endpoint for a 10-digit Indian Railways PNR.
+        """
+        api_key = (api_key_override or self.qrail_api_key or "").strip()
+        clean_pnr = str(pnr_number).strip()
+        if not api_key or len(clean_pnr) != 10:
+            return None
+
+        base = self.qrail_base_url.rstrip("/")
+        candidate_urls = [
+            f"{base}/pnr/status/{clean_pnr}/{api_key}",
+            f"{base}/pnr/{clean_pnr}/{api_key}",
+        ]
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+            "Accept": "application/json"
+        }
+
+        for url in candidate_urls:
+            try:
+                with httpx.Client(timeout=4.0, follow_redirects=True) as client:
+                    res = client.get(url, headers=headers)
+                    if res.status_code == 200 and res.text.strip().startswith("{"):
+                        raw = res.json()
+                        data = raw.get("data") if isinstance(raw.get("data"), dict) else raw
+                        if data and (data.get("train_number") or data.get("trainNumber") or data.get("passengers") or data.get("passenger_list")):
+                            train_no = str(data.get("train_number") or data.get("trainNumber") or data.get("train_no") or "")
+                            raw_pass = data.get("passengers") or data.get("passenger_list") or []
+                            passengers = []
+                            for idx, p in enumerate(raw_pass, start=1):
+                                passengers.append({
+                                    "id": idx,
+                                    "name": p.get("name") or f"Passenger {idx}",
+                                    "age": p.get("age") or "-",
+                                    "gender": p.get("gender") or "-",
+                                    "coach": p.get("coach") or p.get("current_coach") or "TBD",
+                                    "berth": str(p.get("berth") or p.get("current_berth") or p.get("seat") or "TBD"),
+                                    "berth_type": p.get("berth_type") or p.get("booking_status") or "CNF",
+                                    "status": p.get("current_status") or p.get("status") or "CNF"
+                                })
+                            return {
+                                "success": True,
+                                "verified": True,
+                                "pnr": clean_pnr,
+                                "demo_pnr": clean_pnr,
+                                "pnr_source": "QRail.in Live PNR API v3",
+                                "booking_reference": f"QRAIL-{clean_pnr}",
+                                "train_number": train_no,
+                                "train_name": data.get("train_name") or data.get("trainName") or f"Train #{train_no}",
+                                "source_station": data.get("boarding_station") or data.get("source") or "Origin",
+                                "source_station_code": data.get("from") or data.get("source_code") or "",
+                                "destination_station": data.get("reservation_upto") or data.get("destination") or "Destination",
+                                "destination_station_code": data.get("to") or data.get("destination_code") or "",
+                                "journey_date": data.get("doj") or data.get("journey_date") or datetime.date.today().isoformat(),
+                                "departure_time": data.get("departure_time") or "--:--",
+                                "arrival_time": data.get("arrival_time") or "--:--",
+                                "travel_class": data.get("class") or data.get("travel_class") or "SL",
+                                "quota": data.get("quota") or "GN",
+                                "booking_status": data.get("chart_status") or "LIVE QRAIL PNR",
+                                "payment_status": "VERIFIED",
+                                "total_fare": data.get("ticket_fare") or 0,
+                                "is_cancelled": False,
+                                "passengers": passengers,
+                                "active_emergency_alerts_count": 0,
+                                "primary_coach": passengers[0]["coach"] if passengers else "B1",
+                                "primary_berth": passengers[0]["berth"] if passengers else "1",
+                                "qrail_configured": True,
+                            }
+            except Exception as e:
+                logger.warning("QRail PNR lookup error (%s): %s", url.replace(api_key, "KEY"), e)
 
         return None
 
@@ -558,14 +636,36 @@ class RealtimeTrainTracker(RailwayProvider):
             "schedule": schedule
         }
 
-    def get_train_status(self, train_number: str, force_mode: Optional[str] = None, qrail_key: Optional[str] = None) -> Dict[str, Any]:
+    def get_train_status(
+        self,
+        train_number: str,
+        force_mode: Optional[str] = None,
+        qrail_key: Optional[str] = None,
+        force_refresh: bool = False,
+        allow_external_live: bool = True
+    ) -> Dict[str, Any]:
         mode = force_mode or DEFAULT_DATA_MODE
+        train_number = str(train_number).strip()
+        corridor_meta = ALL_TRAINS_CORRIDOR_DATABASE.get(train_number) or {}
 
-        # 1. Attempt Live QRail.in Integration if requested or if key is provided
-        if mode in ("LIVE", "QRAIL") or qrail_key:
-            live_result = self.fetch_from_qrail(train_number, api_key_override=qrail_key)
-            if live_result:
-                return live_result
+        # 1. Attempt Live RailRadar API v1 Integration first when in LIVE/RAILRADAR mode
+        if allow_external_live and mode in ("LIVE", "RAILRADAR", "QRAIL"):
+            from app.providers.railradar_provider import railradar_provider
+            if railradar_provider.api_key:
+                rr_result = railradar_provider.get_train_live_normalized(
+                    train_number=train_number,
+                    station_coords_map=INDIAN_RAILWAY_STATION_COORDS,
+                    force_refresh=force_refresh,
+                    active_emergency_id=corridor_meta.get("active_emergency_id"),
+                )
+                if rr_result:
+                    return rr_result
+
+            # Optional secondary QRail fallback if a non-RailRadar key was explicitly passed
+            if qrail_key and not str(qrail_key).startswith("rg_"):
+                live_result = self.fetch_from_qrail(train_number, api_key_override=qrail_key)
+                if live_result:
+                    return live_result
 
         # 2. High-precision dynamic corridor telemetry engine fallback
         train_data = ALL_TRAINS_CORRIDOR_DATABASE.get(train_number)
@@ -685,14 +785,48 @@ class RealtimeTrainTracker(RailwayProvider):
             ]
         }
 
-    def get_all_trains_fleet(self, force_mode: Optional[str] = None, qrail_key: Optional[str] = None) -> List[Dict[str, Any]]:
+    def get_all_trains_fleet(
+        self,
+        force_mode: Optional[str] = None,
+        qrail_key: Optional[str] = None,
+        active_train: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
+        from app.providers.railradar_provider import railradar_provider
         fleet = []
-        for train_num in ALL_TRAINS_CORRIDOR_DATABASE.keys():
-            fleet.append(self.get_train_status(train_num, force_mode=force_mode, qrail_key=qrail_key))
+        seen = set()
+        now_ts = time.time()
+        mode = force_mode or DEFAULT_DATA_MODE
+
+        # If user searched a custom train not in default corridor DB, include it in fleet view!
+        train_keys = list(ALL_TRAINS_CORRIDOR_DATABASE.keys())
+        if active_train and str(active_train).strip() and str(active_train).strip() not in ALL_TRAINS_CORRIDOR_DATABASE:
+            train_keys.insert(0, str(active_train).strip())
+
+        for train_num in train_keys:
+            if train_num in seen:
+                continue
+            seen.add(train_num)
+
+            # Use live RailRadar ONLY if it's cached or currently selected, preserving rate limit quota
+            has_fresh_cache = (
+                train_num in railradar_provider._live_cache
+                and (now_ts - railradar_provider._live_cache[train_num][0]) < railradar_provider.LIVE_TTL_SECONDS
+            )
+            should_hit_railradar = (mode in ("LIVE", "RAILRADAR", "QRAIL")) and (
+                has_fresh_cache or (active_train and train_num == str(active_train).strip())
+            )
+            fleet.append(
+                self.get_train_status(
+                    train_num,
+                    force_mode=force_mode,
+                    qrail_key=qrail_key,
+                    allow_external_live=bool(should_hit_railradar)
+                )
+            )
         return fleet
 
     def get_train_schedule(self, train_number: str) -> List[Dict[str, Any]]:
-        status = self.get_train_status(train_number)
+        status = self.get_train_status(train_number, allow_external_live=True)
         return status["schedule"]
 
 

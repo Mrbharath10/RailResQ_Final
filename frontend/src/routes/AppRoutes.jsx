@@ -16,6 +16,7 @@ import CoachLayoutView from '../pages/operator/CoachLayoutView'
 import StationBoardView from '../pages/operator/StationBoardView'
 import DuplicateTriageView from '../pages/operator/DuplicateTriageView'
 import ResourcesView from '../pages/operator/ResourcesView'
+import WeatherIntelligenceView from '../pages/operator/WeatherIntelligenceView'
 import SimulatorView from '../pages/operator/SimulatorView'
 import AuditTrailView from '../pages/admin/AuditTrailView'
 import AdminDashboard from '../pages/admin/AdminDashboard'
@@ -69,6 +70,8 @@ export default function AppRoutes() {
         <Route path="/coaches" element={<CoachLayoutView />} />
         <Route path="/coach-layout" element={<CoachLayoutView />} />
         <Route path="/station-board" element={<StationBoardView />} />
+        <Route path="/weather" element={<WeatherIntelligenceView />} />
+        <Route path="/operator/weather" element={<WeatherIntelligenceView />} />
 
         {/* Passenger Emergency Routes */}
         <Route path="/chatbot" element={<AIChatbotPage />} />

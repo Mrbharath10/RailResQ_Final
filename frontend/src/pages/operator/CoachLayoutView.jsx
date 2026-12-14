@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { 
   Train, 
   Search, 
@@ -19,8 +19,11 @@ import {
 import api from '../../services/api'
 
 export default function CoachLayoutView() {
-  const [trainNumber, setTrainNumber] = useState('12393')
-  const [searchInput, setSearchInput] = useState('12393')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const initialTrain = searchParams.get('train') || '22436'
+
+  const [trainNumber, setTrainNumber] = useState(initialTrain)
+  const [searchInput, setSearchInput] = useState(initialTrain)
   const [coachData, setCoachData] = useState(null)
   const [selectedCoach, setSelectedCoach] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -36,8 +39,7 @@ export default function CoachLayoutView() {
       setCoachData(coachRes.data)
       setRailradarInfo(rrRes.data)
       if (coachRes.data.coaches?.length > 0) {
-        // Select an AC or Sleeper coach by default
-        const defaultCoach = coachRes.data.coaches.find(c => c.coach_code === 'B2') || coachRes.data.coaches[2]
+        const defaultCoach = coachRes.data.coaches.find(c => ['B2', 'B4', 'C1', 'A1', 'S2'].includes(c.coach_code)) || coachRes.data.coaches[Math.min(2, coachRes.data.coaches.length - 1)]
         setSelectedCoach(defaultCoach)
       }
     } catch (e) {
@@ -48,13 +50,23 @@ export default function CoachLayoutView() {
   }
 
   useEffect(() => {
+    const paramTrain = searchParams.get('train')
+    if (paramTrain && paramTrain !== trainNumber) {
+      setTrainNumber(paramTrain)
+      setSearchInput(paramTrain)
+    }
+  }, [searchParams])
+
+  useEffect(() => {
     fetchCoaches(trainNumber)
   }, [trainNumber])
 
   const handleSearch = (e) => {
     e.preventDefault()
     if (!searchInput.trim()) return
-    setTrainNumber(searchInput.trim())
+    const clean = searchInput.trim()
+    setTrainNumber(clean)
+    setSearchParams({ train: clean })
   }
 
   return (

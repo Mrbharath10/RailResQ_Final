@@ -23,7 +23,10 @@ import {
   Timer,
   Volume2,
   Radio,
-  ArrowRight
+  ArrowRight,
+  CloudRain,
+  Wind,
+  Eye
 } from 'lucide-react'
 import api from '../../services/api'
 
@@ -32,6 +35,10 @@ export default function ControlRoomDashboard() {
   const [incidents, setIncidents] = useState([])
   const [resources, setResources] = useState([])
   const [loading, setLoading] = useState(true)
+
+  // Live Open-Meteo Weather Alerts State
+  const [weatherAlertsData, setWeatherAlertsData] = useState(null)
+  const [weatherLoading, setWeatherLoading] = useState(false)
 
   // Feature 4: Automatic Emergency Escalation State
   const [escalationData, setEscalationData] = useState(null)
@@ -75,8 +82,21 @@ export default function ControlRoomDashboard() {
     }
   }
 
+  const fetchWeatherAlerts = async (forceRefresh = false) => {
+    setWeatherLoading(true)
+    try {
+      const res = await api.get(`/weather/alerts?force_refresh=${forceRefresh}`)
+      setWeatherAlertsData(res.data)
+    } catch (err) {
+      console.error('Error fetching weather alerts:', err)
+    } finally {
+      setWeatherLoading(false)
+    }
+  }
+
   useEffect(() => {
     fetchData()
+    fetchWeatherAlerts(false)
     const interval = setInterval(() => {
       fetchData()
       // Also automatically trigger background acknowledgement deadline monitor
@@ -411,6 +431,84 @@ export default function ControlRoomDashboard() {
               <span><strong>Uniqueness:</strong> An emergency cannot silently remain unattended in the software workflow; automated failover prevents human bottleneck.</span>
               <span className="text-emerald-400 font-mono font-bold">Audit Trail Recorded</span>
             </div>
+          </div>
+        )}
+      </div>
+
+      {/* Live Weather Intelligence & Corridor Alerts Panel */}
+      <div className="bg-slate-900 border border-sky-800/40 rounded-2xl p-5 shadow-xl space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+          <div>
+            <div className="inline-flex items-center space-x-2 px-2.5 py-0.5 bg-sky-950/80 border border-sky-600/40 rounded-full text-[10px] font-bold text-sky-300 mb-1.5">
+              <CloudRain className="w-3 h-3 text-sky-400" />
+              <span>WEATHER INTELLIGENCE &bull; Weather data by Open-Meteo.com</span>
+            </div>
+            <h2 className="text-base font-black text-white">
+              Station Weather Risk &amp; Corridor Alerts ({weatherAlertsData?.alerts_count || 0} Active Warnings)
+            </h2>
+          </div>
+
+          <div className="flex items-center space-x-2">
+            <button
+              onClick={() => fetchWeatherAlerts(true)}
+              className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-semibold flex items-center space-x-1 transition"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${weatherLoading ? 'animate-spin text-sky-400' : ''}`} />
+              <span>Sync Weather</span>
+            </button>
+            <Link
+              to="/operator/weather"
+              className="px-3.5 py-1.5 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-bold flex items-center space-x-1 transition"
+            >
+              <span>Full Weather Console</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+        </div>
+
+        {weatherAlertsData?.alerts?.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {weatherAlertsData.alerts.slice(0, 6).map((al) => (
+              <Link
+                key={al.station_code}
+                to={`/operator/weather?station=${al.station_code}`}
+                className={`p-3.5 rounded-xl border text-xs space-y-1.5 transition hover:scale-[1.01] ${
+                  al.risk_level === 'CRITICAL'
+                    ? 'bg-rose-950/50 border-rose-500/60 text-rose-200'
+                    : al.risk_level === 'HIGH'
+                    ? 'bg-orange-950/50 border-orange-500/60 text-orange-200'
+                    : 'bg-amber-950/40 border-amber-500/50 text-amber-200'
+                }`}
+              >
+                <div className="flex justify-between items-center font-bold">
+                  <span className="truncate pr-2">{al.headline}</span>
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/40 shrink-0">{al.risk_level}</span>
+                </div>
+                <p className="text-[11px] opacity-90 line-clamp-2">{al.advisory || al.detail}</p>
+                <div className="flex items-center space-x-3 text-[10px] font-mono opacity-80 pt-1">
+                  <span>Rain: {al.metrics?.rain_probability_pct}%</span>
+                  <span className="flex items-center space-x-1"><Wind className="w-3 h-3" /><span>{al.metrics?.wind_speed_kmh}km/h</span></span>
+                  <span className="flex items-center space-x-1"><Eye className="w-3 h-3" /><span>{al.metrics?.visibility_km}km</span></span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 text-xs">
+            {(weatherAlertsData?.stations_summary || []).map((st) => (
+              <Link
+                key={st.station_code}
+                to={`/operator/weather?station=${st.station_code}`}
+                className="bg-slate-950 hover:bg-slate-800/80 border border-slate-800 p-2.5 rounded-xl space-y-1 transition"
+              >
+                <div className="flex justify-between items-center">
+                  <span className="font-mono font-bold text-sky-400 text-[11px]">{st.station_code}</span>
+                  <span className="text-[9px] font-mono text-emerald-400 font-bold">{st.risk_level}</span>
+                </div>
+                <div className="font-black text-white font-mono text-sm">{st.temperature_c}°C</div>
+                <div className="text-[10px] text-slate-400 truncate">{st.weather_label}</div>
+              </Link>
+            ))}
           </div>
         )}
       </div>
